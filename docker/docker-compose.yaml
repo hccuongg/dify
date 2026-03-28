@@ -728,7 +728,14 @@ services:
 
   # API service
   api:
-    image: langgenius/dify-api:1.13.2
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+    image: unmask-ai-api:latest  
+    # image: langgenius/dify-api:1.13.2
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     restart: always
     environment:
       # Use the shared environment variables.
@@ -770,7 +777,11 @@ services:
   # worker service
   # The Celery worker for processing all queues (dataset, workflow, mail, etc.)
   worker:
-    image: langgenius/dify-api:1.13.2
+    # image: langgenius/dify-api:1.13.2
+    image: unmask-ai-api:latest  
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     restart: always
     environment:
       # Use the shared environment variables.
@@ -809,7 +820,8 @@ services:
   # worker_beat service
   # Celery beat for scheduling periodic tasks.
   worker_beat:
-    image: langgenius/dify-api:1.13.2
+    # image: langgenius/dify-api:1.13.2
+    image: unmask-ai-api:latest  
     restart: always
     environment:
       # Use the shared environment variables.
@@ -839,9 +851,16 @@ services:
 
   # Frontend web application.
   web:
-    image: langgenius/dify-web:1.13.2
+    # image: langgenius/dify-web:1.13.2
+    build:
+      context: ../web
+      dockerfile: Dockerfile
+    image: unmask-ai-web:latest
     restart: always
     environment:
+    # --- ĐẢM BẢO CÓ DÒNG NÀY ĐỂ HẾT 404 ---
+      MULTITENANCY_ENABLED: "true"
+      NEXT_PUBLIC_MULTITENANCY_ENABLED: "true"
       CONSOLE_API_URL: ${CONSOLE_API_URL:-}
       APP_API_URL: ${APP_API_URL:-}
       AMPLITUDE_API_KEY: ${AMPLITUDE_API_KEY:-}
@@ -871,6 +890,10 @@ services:
     profiles:
       - postgresql
     restart: always
+    # --- DÁN ĐOẠN NÀY VÀO ---
+    ports:
+      - "5432:5432"
+    # -----------------------
     environment:
       POSTGRES_USER: ${DB_USERNAME:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-difyai123456}
@@ -936,6 +959,10 @@ services:
   redis:
     image: redis:6-alpine
     restart: always
+    # --- DÁN ĐOẠN NÀY VÀO ---
+    ports:
+      - "6379:6379"
+    # -----------------------
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:-difyai123456}
     volumes:
@@ -954,6 +981,10 @@ services:
   sandbox:
     image: langgenius/dify-sandbox:0.2.12
     restart: always
+    # --- THÊM DÒNG NÀY ---
+    ports:
+      - "8194:8194"
+    # ----------------------
     environment:
       # The DifySandbox configurations
       # Make sure you are changing this key for your deployment with a strong key.
@@ -1142,6 +1173,11 @@ services:
     profiles:
       - weaviate
     restart: always
+    # --- THÊM DÒNG NÀY ---
+    ports:
+      - "8080:8080"
+      - "50051:50051"
+    # ----------------------
     volumes:
       # Mount the Weaviate data directory to the con tainer.
       - ./volumes/weaviate:/var/lib/weaviate

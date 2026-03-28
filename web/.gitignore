@@ -66,3 +66,7 @@ public/fallback-*.js
 .vscode/mcp.json
 
 .eslintcache
+
+*.rar
+*.zip
+*.7z

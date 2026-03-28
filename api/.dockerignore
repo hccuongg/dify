@@ -17,3 +17,7 @@ logs
 
 # venv
 .venv
+
+*.rar
+*.zip
+*.7z

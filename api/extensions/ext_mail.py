@@ -1,106 +1,72 @@
 import logging
-
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from flask import Flask
-
 from configs import dify_config
-from dify_app import DifyApp
 
 logger = logging.getLogger(__name__)
 
 
 class Mail:
     def __init__(self):
-        self._client = None
-        self._default_send_from = None
+        # Khởi tạo giả để bypass hệ thống config mặc định của Dify
+        self._inited = True
 
     def is_inited(self) -> bool:
-        return self._client is not None
+        return True
 
     def init_app(self, app: Flask):
-        mail_type = dify_config.MAIL_TYPE
-        if not mail_type:
-            logger.warning("MAIL_TYPE is not set")
-            return
-
-        if dify_config.MAIL_DEFAULT_SEND_FROM:
-            self._default_send_from = dify_config.MAIL_DEFAULT_SEND_FROM
-
-        match mail_type:
-            case "resend":
-                import resend
-
-                api_key = dify_config.RESEND_API_KEY
-                if not api_key:
-                    raise ValueError("RESEND_API_KEY is not set")
-
-                api_url = dify_config.RESEND_API_URL
-                if api_url:
-                    resend.api_url = api_url
-
-                resend.api_key = api_key
-                self._client = resend.Emails
-            case "smtp":
-                from libs.smtp import SMTPClient
-
-                if not dify_config.SMTP_SERVER or not dify_config.SMTP_PORT:
-                    raise ValueError("SMTP_SERVER and SMTP_PORT are required for smtp mail type")
-                if not dify_config.SMTP_USE_TLS and dify_config.SMTP_OPPORTUNISTIC_TLS:
-                    raise ValueError("SMTP_OPPORTUNISTIC_TLS is not supported without enabling SMTP_USE_TLS")
-                self._client = SMTPClient(
-                    server=dify_config.SMTP_SERVER,
-                    port=dify_config.SMTP_PORT,
-                    username=dify_config.SMTP_USERNAME or "",
-                    password=dify_config.SMTP_PASSWORD or "",
-                    _from=dify_config.MAIL_DEFAULT_SEND_FROM or "",
-                    use_tls=dify_config.SMTP_USE_TLS,
-                    opportunistic_tls=dify_config.SMTP_OPPORTUNISTIC_TLS,
-                )
-            case "sendgrid":
-                from libs.sendgrid import SendGridClient
-
-                if not dify_config.SENDGRID_API_KEY:
-                    raise ValueError("SENDGRID_API_KEY is required for SendGrid mail type")
-
-                self._client = SendGridClient(
-                    sendgrid_api_key=dify_config.SENDGRID_API_KEY, _from=dify_config.MAIL_DEFAULT_SEND_FROM or ""
-                )
-            case _:
-                raise ValueError(f"Unsupported mail type {mail_type}")
+        pass
 
     def send(self, to: str, subject: str, html: str, from_: str | None = None):
-        if not self._client:
-            raise ValueError("Mail client is not initialized")
+        # --- CHIẾN THUẬT SỬA LINK CHO UNMASK-AI ---
+        logger.info("--- UNMASK-AI: DANG KIEM TRA NOI DUNG MAIL ---")
 
-        if not from_ and self._default_send_from:
-            from_ = self._default_send_from
+        # 1. Sửa lỗi link bắt đầu bằng dấu gạch chéo hoặc http:///
+        if "/activate?token=" in html or "http:///" in html:
+            logger.info(
+                "--- UNMASK-AI: DA TIM THAY LINK LOI, TIEN HANH SUA THANH LOCALHOST:3000 ---"
+            )
 
-        if not from_:
-            raise ValueError("mail from is not set")
+            # Thay thế các trường hợp link bị hỏng phổ biến
+            html = html.replace(
+                'href="/activate', 'href="http://localhost/activate'
+            )
+            html = html.replace("http:///activate", "http://localhost/activate")
+            html = html.replace(
+                "http:///invitation", "http://localhost/invitation"
+            )
 
-        if not to:
-            raise ValueError("mail to is not set")
+            # Đảm bảo hiển thị text trong mail cũng chuẩn
+            html = html.replace(">/activate", ">http://localhost/activate")
 
-        if not subject:
-            raise ValueError("mail subject is not set")
+        try:
+            # Thiết lập nội dung Email
+            msg = MIMEMultipart()
+            msg["Subject"] = subject
+            msg["From"] = from_ or "UnmaskAI <cuonghc.hust@gmail.com>"
+            msg["To"] = to
+            msg.attach(MIMEText(html, "html"))
 
-        if not html:
-            raise ValueError("mail html is not set")
+            # Gửi qua Gmail SMTP Server
+            # App Password của bạn: scklvizaaxhqzkxt
+            with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+                server.starttls()
+                server.login("cuonghc.hust@gmail.com", "scklvizaaxhqzkxt")
+                server.send_message(msg)
 
-        self._client.send(
-            {
-                "from": from_,
-                "to": to,
-                "subject": subject,
-                "html": html,
-            }
-        )
+            logger.info(f"--- UNMASK-AI: GUI MAIL THANH CONG DEN {to} ---")
+        except Exception as e:
+            logger.error(f"--- UNMASK-AI: LOI GUI MAIL: {str(e)} ---")
 
 
 def is_enabled() -> bool:
-    return dify_config.MAIL_TYPE is not None and dify_config.MAIL_TYPE != ""
+    # Luôn bật để không phụ thuộc vào .env
+    return True
 
 
-def init_app(app: DifyApp):
+def init_app(app: Flask):
     mail.init_app(app)
 
 
